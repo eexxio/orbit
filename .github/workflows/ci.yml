@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'qa/**']
   pull_request:
 
 concurrency:
@@ -34,3 +34,19 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO \
             | tee build.log
+      - name: Package the simulator app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'orbit.app' -path '*Debug-iphonesimulator*' -print -quit)
+          echo "app: $APP"
+          [ -n "$APP" ] || { echo "no orbit.app built" >&2; exit 1; }
+          mkdir -p out
+          cp -a "$APP" out/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent out/orbit.app out/orbit-sim.zip
+          ls -lh out
+
+      - name: Upload the simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-simulator-64
+          path: out/orbit-sim.zip
+          retention-days: 3

@@ -64,6 +64,13 @@ final class HermesConversation {
         _ = try await call("prompt.submit", ["session_id": .string(runtimeID), "text": .string(text), "queued": .bool(true)])
     }
 
+    /// Opens the socket and the session without prompting anything, because an approval may already
+    /// be waiting for this chat (the host replays it on resume). Safe to call more than once.
+    func attach() async {
+        guard socket == nil else { return }
+        try? await open()
+    }
+
     func interrupt(timeout: Duration) async -> Bool {
         acceptsReplyEvents = false
         guard let runtimeID else { return false }

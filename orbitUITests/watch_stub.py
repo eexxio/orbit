@@ -16,12 +16,13 @@ import base64
 import hashlib
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 APPROVAL_KEY = "20261211_0845_aa01"
 CHAT_KEY = "20261211_0712_bb02"
-NOW = 1765430000
+NOW = int(time.time())
 
 SESSIONS = [
     {"id": APPROVAL_KEY, "title": "Clean up the shorts render folder", "last_active": NOW - 240},

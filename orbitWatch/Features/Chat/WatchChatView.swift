@@ -126,6 +126,9 @@ struct WatchChatView: View {
         let chat = HermesClient.shared.liveChat(for: key)
         live = chat
         await chat.loadHistory()
+        // A pending approval only shows up once the socket is attached, and the whole point of the
+        // watch is seeing it without typing anything first.
+        await chat.attachIfNeeded()
     }
 }
 

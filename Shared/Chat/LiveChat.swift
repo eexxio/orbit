@@ -95,6 +95,15 @@ final class LiveChat {
         }
     }
 
+    /// Attaches the gateway without sending a prompt, so a chat opened on the watch can show an
+    /// approval the host is holding for it. The phone doesn't, because it never shows one; a new
+    /// chat isn't attached at all, or merely opening it would create a session on the host.
+    func attachIfNeeded() async {
+        guard HermesClient.shared.answersApprovals, key != nil else { return }
+        let chat = conversation ?? makeConversation()
+        await chat.attach()
+    }
+
     /// Answers the card on screen. The host wants one of the choices it offered (once/always/deny).
     func respond(to choice: String) {
         guard let approval else { return }

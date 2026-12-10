@@ -76,3 +76,20 @@ jobs:
             -destination 'generic/platform=watchOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO \
             | tee build-watch.log
+
+      - name: Package the watch app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'orbitWatch.app' -path '*watchsimulator*' -print -quit)
+          echo "app: $APP"
+          [ -n "$APP" ] || { echo "no orbitWatch.app built" >&2; exit 1; }
+          mkdir -p out-watch
+          cp -a "$APP" out-watch/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent out-watch/orbitWatch.app out-watch/orbitWatch-sim.zip
+          ls -lh out-watch
+
+      - name: Upload the watch app
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-watch-simulator
+          path: out-watch/orbitWatch-sim.zip
+          retention-days: 3

@@ -97,6 +97,10 @@ struct ContentView: View {
                     Task { await client.refreshSessions() }
                 }
             }
+            .onChange(of: client.state) { _, state in
+                // A new server or a fresh sign-in is worth mirroring to the watch.
+                if state == .connected { PhoneWatchLink.shared.push() }
+            }
             .fullScreenCover(isPresented: $showSetup) {
                 OnboardingView(startingAt: .connect) { startChat in
                     startNewChat = startChat

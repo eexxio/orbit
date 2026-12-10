@@ -36,6 +36,9 @@ final class HermesClient {
     private(set) var serverVersion: String?
     private(set) var profile = "default"
     private(set) var sessions: [HermesSession] = []
+    /// Whether chats take the host's dangerous-command questions. The watch sets this at launch so a
+    /// card can be answered from the wrist; the phone leaves it off and never sees one.
+    var answersApprovals = false
 
     @ObservationIgnored private(set) var cache: ConversationCache
     @ObservationIgnored private var prefetchTask: Task<Void, Never>?

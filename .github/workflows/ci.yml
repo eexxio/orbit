@@ -51,3 +51,28 @@ jobs:
           name: orbit-simulator
           path: out/orbit-sim.zip
           retention-days: 3
+
+  build-watch:
+    name: Build (watchOS Simulator)
+    # Same image as the phone build: the watch app shares Shared/ with it, so a change there has to
+    # compile on both platforms before it lands.
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project orbit.xcodeproj \
+            -scheme orbitWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            build CODE_SIGNING_ALLOWED=NO \
+            | tee build-watch.log

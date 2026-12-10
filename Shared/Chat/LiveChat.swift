@@ -20,6 +20,9 @@ final class LiveChat {
     var messages: [ChatMessage] = []
     private(set) var replyState: ReplyState = .idle
     var isGenerating: Bool { replyState.isActive }
+    /// The dangerous command or sandbox permission the agent is waiting on, if any. Answered by
+    /// `respond(to:)`; the watch shows it as a card, the phone never gets one.
+    private(set) var approval: HermesApproval?
     /// True while an existing chat's history loads and nothing is cached to show.
     private(set) var isLoadingHistory = false
     /// The reply text and thinking blocks still being streamed into, if any.
@@ -90,6 +93,13 @@ final class LiveChat {
                 finishTurn(as: .failed(error.localizedDescription))
             }
         }
+    }
+
+    /// Answers the card on screen. The host wants one of the choices it offered (once/always/deny).
+    func respond(to choice: String) {
+        guard let approval else { return }
+        self.approval = nil
+        conversation?.answer(approval, choice: choice)
     }
 
     func stop() {
@@ -206,6 +216,11 @@ final class LiveChat {
             guard let self, pendingInterrupt == nil else { return }
             finishTurn(as: .failed(message))
         }
+        chat.answersServerRequests = HermesClient.shared.answersApprovals
+        chat.onApproval = { [weak self] approval in
+            guard let self else { return }
+            self.approval = approval
+        }
         chat.onDisconnect = { [weak self] in
             guard let self, pendingInterrupt == nil else { return }
             finishTurn(as: .interrupted(HermesError.socketClosed.localizedDescription))
@@ -216,6 +231,7 @@ final class LiveChat {
 
     private func finishTurn(as state: ReplyState) {
         guard isGenerating else { return }
+        approval = nil
         streamingID = nil
         reasoningID = nil
         liveToolIDs.removeAll()

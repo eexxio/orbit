@@ -4,7 +4,7 @@
 
 ### Your Hermes agent, in your pocket.
 
-A native SwiftUI client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on iPhone and iPad.<br>
+A native SwiftUI client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on iPhone, iPad and Apple Watch.<br>
 Live streaming replies, Markdown rendering and offline reading, with no extra backend.
 
 <br>
@@ -51,6 +51,7 @@ own.
 | 🔐 **Flexible sign-in** | Works with open dashboards, username/password dashboards, and [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/identity/service-tokens/) service tokens. |
 | 🗝️ **Secure by default** | Passwords and secrets are stored in the Keychain only, and the cache is excluded from iCloud backups. |
 | 📱 **iPhone and iPad** | A single native SwiftUI app built on the Observation framework. |
+| ⌚️ **Apple Watch** | A watchOS companion for chatting by dictation and, more to the point, approving the agent's dangerous commands from your wrist. See [docs/WATCH.md](docs/WATCH.md). |
 
 ## Requirements
 

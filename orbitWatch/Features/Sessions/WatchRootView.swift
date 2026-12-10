@@ -64,6 +64,15 @@ struct WatchRootView: View {
         if case .connected = client.state { return }
         if case .connecting = client.state { return }
         await client.connect()
+        #if DEBUG
+        // The screenshots job opens one screen directly; there is no touch automation on watchOS
+        // that is worth wiring up for four stills.
+        switch ProcessInfo.processInfo.environment["ORBIT_UI_PREVIEW"] {
+        case "chat" where client.sessions.count > 2: path = [.chat(client.sessions[2].id)]
+        case "approval" where !client.sessions.isEmpty: path = [.chat(client.sessions[0].id)]
+        default: break
+        }
+        #endif
     }
 
     private static func relative(_ stamp: TimeInterval?) -> String? {

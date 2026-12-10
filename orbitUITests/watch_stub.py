@@ -15,6 +15,7 @@ import argparse
 import base64
 import hashlib
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -75,7 +76,7 @@ class Stub(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format, *args):  # noqa: A002 - the base class names it `format`
-        pass
+        print("http:", format % args, file=sys.stderr, flush=True)
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -113,6 +114,7 @@ class Stub(BaseHTTPRequestHandler):
     # MARK: gateway
 
     def websocket(self):
+        print("ws: upgrade", self.path, file=sys.stderr, flush=True)
         key = self.headers.get("Sec-WebSocket-Key")
         if not key or self.headers.get("Upgrade", "").lower() != "websocket":
             return self.send_error(400)
@@ -129,6 +131,7 @@ class Stub(BaseHTTPRequestHandler):
         while (request := self.read_frame()) is not None:
             method = request.get("method", "")
             params = request.get("params") or {}
+            print("ws:", method, file=sys.stderr, flush=True)
             if method == "client.capabilities":
                 self.result(request, {"server_requests": ["approval", "clarify", "sudo", "secret"],
                                       "declines_not_shown": True})

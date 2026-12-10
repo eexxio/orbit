@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// The card that stops a dangerous command: the point of the watch client. Three taps at most, and
-/// the turn on the host carries on without reaching for the phone.
+/// The card that stops a dangerous command: the point of the watch client. Two taps at most, and the
+/// turn on the host carries on without reaching for the phone.
+///
+/// A 46 mm wrist fits about ten lines of text, so the card leads with the command and the risk, keeps
+/// allow-once and deny as the plain buttons, and hides the rarer answers behind "More".
 struct WatchApprovalView: View {
     let live: LiveChat
     let approval: HermesApproval
@@ -13,34 +16,42 @@ struct WatchApprovalView: View {
             Section {
                 Text(approval.headline)
                     .font(.system(size: 13, design: .monospaced))
-                    .lineLimit(4)
-                if !approval.description.isEmpty, approval.description != approval.headline {
-                    Text(approval.description).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .lineLimit(3)
+                if let risk = approval.risk, !risk.isEmpty {
+                    Label(risk, systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
                 }
             } header: {
-                Label(approval.kind == "command" ? "Needs approval" : "Asks for access", systemImage: "lock.shield")
+                Label(approval.kind == "command" ? "Needs approval" : "Asks for access",
+                      systemImage: "lock.shield")
                     .font(.system(size: 11))
-            }
-
-            if let risk = approval.risk, !risk.isEmpty {
-                Text(risk).font(.system(size: 11)).foregroundStyle(.orange)
+            } footer: {
+                if !approval.description.isEmpty, approval.description != approval.headline {
+                    Text(approval.description).font(.system(size: 10)).lineLimit(2)
+                }
             }
 
             Section {
                 if offers("once") {
                     Button { answer("once") } label: { Label("Allow once", systemImage: "checkmark") }
                 }
-                if offers("always") {
-                    Button { answer("always") } label: { Label("Always", systemImage: "checkmark.circle") }
-                }
-                if offers("session") {
-                    Button { answer("session") } label: { Label("This session", systemImage: "clock") }
-                }
                 Button(role: .destructive) { answer("deny") } label: { Label("Deny", systemImage: "xmark") }
-                Button { dismiss() } label: { Label("Later", systemImage: "clock.arrow.circlepath") }
+                Menu {
+                    if offers("always") {
+                        Button { answer("always") } label: { Label("Always allow", systemImage: "checkmark.circle") }
+                    }
+                    if offers("session") {
+                        Button { answer("session") } label: { Label("This session", systemImage: "clock") }
+                    }
+                    Button { dismiss() } label: { Label("Later", systemImage: "clock.arrow.circlepath") }
+                } label: {
+                    Label("More", systemImage: "ellipsis")
+                }
             } footer: {
                 // Nothing settles the turn until one of the answers above is tapped.
-                Text("The agent waits until you answer.").font(.system(size: 11))
+                Text("The agent waits until you answer.").font(.system(size: 10))
             }
         }
     }

@@ -30,10 +30,14 @@ jobs:
       - name: Make sure a watchOS runtime is installed
         run: |
           set -euo pipefail
+          # A runtime baked into the image can be registered but not extracted (its cryptex never
+          # mounts), which surfaces later as "cannot determine the runtime bundle". Downloading it
+          # here is the only path that has booted reliably, so prefer that over trusting the image.
           if ! xcrun simctl list runtimes | grep -qi watchos; then
             xcodebuild -downloadPlatform watchOS
           fi
-          xcrun simctl list runtimes | grep -i watchos
+          xcrun simctl runtime list || true
+          xcrun simctl list runtimes | grep -i watchos || true
 
       - name: Build the watch app
         run: |
@@ -71,12 +75,24 @@ jobs:
           # The runtime is a cryptex; on a cold runner the mount sometimes comes up empty and the
           # first boot dies with "Unable to locate launchd_sim". Retry before believing it.
           booted=0
-          for attempt in 1 2 3; do
-            if xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b; then booted=1; break; fi
-            echo "boot attempt $attempt failed; repairing the runtime"
+          attempt_boot() {
+            xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b
+          }
+          for attempt in 1 2; do
+            if attempt_boot; then booted=1; break; fi
+            echo "boot attempt $attempt failed; replacing the runtime"
             xcrun simctl shutdown all >/dev/null 2>&1 || true
-            sleep 5
-            xcrun simctl list runtimes | grep -qi watchos || xcodebuild -downloadPlatform watchOS || true
+            xcrun simctl runtime delete all >/dev/null 2>&1 || true
+            xcodebuild -downloadPlatform watchOS
+            UDID=$(xcrun simctl list devices available -j | python3 -c '
+            import json, sys
+            devices = json.load(sys.stdin)["devices"]
+            watches = [d for runtime, items in devices.items() if "watchOS" in runtime
+                       for d in items if d.get("isAvailable")]
+            def rank(d):
+                return (("46mm" not in d["name"]), ("Series" not in d["name"]), d["name"])
+            watches.sort(key=rank)
+            print(watches[0]["udid"])')
           done
           [ "$booted" = 1 ] || { echo "the watch simulator refused to boot" >&2; exit 1; }
 

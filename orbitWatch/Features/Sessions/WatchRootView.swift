@@ -55,7 +55,7 @@ struct WatchRootView: View {
         case .connecting:
             Label("Connecting…", systemImage: "ellipsis").font(.system(size: 11))
         default:
-            Text(client.serverVersion.map { "Ready" } ?? "orbit")
+            Text(client.serverVersion != nil ? "Ready" : "orbit")
         }
     }
 

@@ -127,7 +127,10 @@ class Stub(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
         self.write_lock = threading.Lock()
-        self.send_json({"jsonrpc": "2.0", "method": "gateway.ready", "params": {"version": "0.23.4"}})
+        # The host's first frame is the `gateway.ready` *event*; a bare method frame is not it and the
+        # client will sit there waiting for the handshake.
+        self.send_json({"jsonrpc": "2.0", "method": "event",
+                        "params": {"type": "gateway.ready", "session_id": "", "payload": {"version": "0.23.4"}}})
         while (request := self.read_frame()) is not None:
             method = request.get("method", "")
             params = request.get("params") or {}

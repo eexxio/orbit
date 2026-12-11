@@ -6,6 +6,8 @@ It is the same code as the phone app. `Shared/` holds everything that talks to t
 Hermes client, the gateway conversation and the transcript model — so the watch is a second UI over
 one implementation instead of a second client that drifts.
 
+![The watch app: setup, chat list, a conversation, and an approval card](watch/02-chats.png)
+
 ## What it does
 
 - **Your chats**, newest first, with the last message time. Tap one to read it and reply.
@@ -31,6 +33,18 @@ as before. The watch declares it and:
   gateway's "not shown here" code (`4404`). That hands the question to a surface that *can* show it
   instead of leaving the agent waiting out its deadline;
 - replays anything still open when it attaches, because `session.resume` returns `open_requests`.
+
+## Screenshots
+
+`docs/watch/` holds real captures, not mockups: `.github/workflows/screenshots.yml` boots a watchOS
+simulator, installs the app, points it at `orbitUITests/watch_stub.py` on loopback and photographs it.
+
+| | |
+|---|---|
+| ![First run](watch/01-setup.png) | First run: nothing configured yet. |
+| ![Chat list](watch/02-chats.png) | The session list, with the last turn's age. |
+| ![Conversation](watch/03-chat.png) | A conversation; the input line doubles as dictation. |
+| ![Approval](watch/04-approval.png) | The card: the command, its risk, allow once or deny. |
 
 ## Running it
 

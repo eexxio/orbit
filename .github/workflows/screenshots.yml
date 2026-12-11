@@ -101,7 +101,14 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
 
-          shoot() { sleep 10; xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
+          # Two frames, keeping the second: the first can land mid-transition (a blurred launch or
+          # a sheet still animating in), and a still you cannot read is worse than a slow job.
+          shoot() {
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+            sleep 3
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
           relaunch() {
             xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
             sleep 2

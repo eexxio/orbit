@@ -17,23 +17,25 @@ struct WatchApprovalView: View {
     var body: some View {
         List {
             Section {
-                Text(approval.headline)
-                    .font(.system(size: 13, design: .monospaced))
-                    .lineLimit(3)
-                if let risk = approval.risk, !risk.isEmpty {
-                    Label(risk, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
+                // The command, then the risk in one line: anything longer pushes the buttons off a
+                // 46 mm screen, and a card you cannot answer is worse than no card.
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(approval.headline)
+                        .font(.system(size: 12, design: .monospaced))
                         .lineLimit(2)
+                    if let risk = approval.risk, !risk.isEmpty {
+                        Label(risk, systemImage: "exclamationmark.triangle")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
+                    } else if !approval.description.isEmpty, approval.description != approval.headline {
+                        Text(approval.description).font(.system(size: 10)).lineLimit(1)
+                    }
                 }
             } header: {
                 Label(approval.kind == "command" ? "Needs approval" : "Asks for access",
                       systemImage: "lock.shield")
                     .font(.system(size: 11))
-            } footer: {
-                if !approval.description.isEmpty, approval.description != approval.headline {
-                    Text(approval.description).font(.system(size: 10)).lineLimit(2)
-                }
             }
 
             Section {
@@ -52,9 +54,6 @@ struct WatchApprovalView: View {
                 } else {
                     Button { showMore = true } label: { Label("More", systemImage: "ellipsis") }
                 }
-            } footer: {
-                // Nothing settles the turn until one of the answers above is tapped.
-                Text("The agent waits until you answer.").font(.system(size: 10))
             }
         }
     }

@@ -1,22 +1,26 @@
 # Architecture
 
 orbit is a small SwiftUI app with three layers: **views**, the **Hermes client**, and **storage**.
+Two targets share the last two layers: the iPhone app and the watchOS app (`docs/WATCH.md`).
 
 ```
-Features (SwiftUI views)
+orbit/Features (iPhone views)      orbitWatch/Features (watch views)
    │  read/observe                         │ one per open chat
    ▼                                       ▼
-HermesClient.shared ──────────────▶ HermesConversation
- (REST, sign-in, sessions,            (gateway WebSocket,
-  settings, @Observable)               JSON-RPC, streaming)
+Shared/Hermes/HermesClient.shared ─▶ Shared/Chat/LiveChat ─▶ HermesConversation
+ (REST, sign-in, sessions,            (one chat's transcript,    (gateway WebSocket,
+  settings, @Observable)               streaming, approval)       JSON-RPC, streaming)
    │
    ▼
-ConversationCache · Keychain · UserDefaults
+Shared/Storage: ConversationCache · Keychain · UserDefaults
 ```
+
+`Shared/` is one target membership per file, listed twice in the project's `files` array: any change
+there is a change to both apps, so run both builds in `AGENTS.md` before calling it done.
 
 ## HermesClient
 
-`orbit/Hermes/HermesClient.swift` is a main-actor `@Observable` singleton. It owns:
+`Shared/Hermes/HermesClient.swift` is a main-actor `@Observable` singleton. It owns:
 
 - **Settings:** the address and username (in `UserDefaults`), and the password and Cloudflare Access
   secret (in the Keychain). Each property writes itself back through `didSet`.
@@ -29,7 +33,7 @@ ConversationCache · Keychain · UserDefaults
 
 ## HermesConversation
 
-`orbit/Hermes/HermesConversation.swift` represents one chat: its own WebSocket, the runtime session ID
+`Shared/Hermes/HermesConversation.swift` represents one chat: its own WebSocket, the runtime session ID
 (from `session.create` or `session.resume`), and pending JSON-RPC calls held as continuations. It
 publishes events to the view through closures (`onDelta`, `onComplete`, `onError`, `onTitle`). A 15-second
 `gateway.ping` heartbeat keeps the socket alive.

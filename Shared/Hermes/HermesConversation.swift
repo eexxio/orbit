@@ -26,6 +26,22 @@ final class HermesConversation {
     var onReasoning: ((_ text: String, _ replace: Bool) -> Void)?
     var onToolStart: ((HermesToolCall) -> Void)?
     var onToolComplete: ((_ id: String, _ summary: String?) -> Void)?
+    /// A dangerous command or a sandbox permission the host is waiting on. Only sent when
+    /// `answersServerRequests` is on.
+    var onApproval: ((HermesApproval) -> Void)?
+
+    /// Whether this client takes server→client requests. The phone leaves it off: its chat has no
+    /// approval card, and a client that never advertised is never asked. The watch turns it on so a
+    /// dangerous command can be allowed from the wrist.
+    var answersServerRequests = false
+
+    /// Answers an approval. `choice` is one the request offered: once, session, always, or deny.
+    func answer(_ approval: HermesApproval, choice: String) {
+        let reply: JSON = .object(["jsonrpc": .string("2.0"), "id": approval.frameID,
+                                   "result": .object(["choice": .string(choice)])])
+        socket?.send(.string(String(decoding: reply.encoded(), as: UTF8.self))) { _ in }
+    }
+
 
     private let client = HermesClient.shared
 
@@ -46,6 +62,13 @@ final class HermesConversation {
         guard let runtimeID else { throw HermesError.unsupported }
         acceptsReplyEvents = true
         _ = try await call("prompt.submit", ["session_id": .string(runtimeID), "text": .string(text), "queued": .bool(true)])
+    }
+
+    /// Opens the socket and the session without prompting anything, because an approval may already
+    /// be waiting for this chat (the host replays it on resume). Safe to call more than once.
+    func attach() async {
+        guard socket == nil else { return }
+        try? await open()
     }
 
     func interrupt(timeout: Duration) async -> Bool {
@@ -77,6 +100,7 @@ final class HermesConversation {
         }
         startReader(task)
         startHeartbeat(task)
+        if answersServerRequests { await declareCapabilities() }
 
         let profile = client.profile
         if let storedKey {
@@ -86,6 +110,7 @@ final class HermesConversation {
             guard socket === task else { throw HermesError.socketClosed }
             guard let runtime = reply["session_id"].text, !runtime.isEmpty else { throw HermesError.unsupported }
             runtimeID = runtime
+            surfaceOpenRequests(reply["open_requests"].list ?? [])
         } else {
             let reply = try await call("session.create", ["profile": .string(profile), "source": .string("gui")])
             guard socket === task else { throw HermesError.socketClosed }
@@ -116,6 +141,45 @@ final class HermesConversation {
                 guard let error else { return }
                 Task { @MainActor in self?.pending.removeValue(forKey: id)?.resume(throwing: error) }
             }
+        }
+    }
+
+    /// Tells the host this client takes its questions, so a dangerous command can stop here. Failure
+    /// is not fatal: without it the host simply never asks us.
+    private func declareCapabilities() async {
+        _ = try? await call("client.capabilities", [
+            "client": .object(["name": .string("orbit-watch"), "version": .string("1.0"), "kind": .string("mobile")]),
+            "server_requests": .bool(true)
+        ])
+    }
+
+    /// A server→client request: an approval, a clarify question, a sudo password. The watch answers
+    /// approvals; everything else gets the host's "not shown here" code, which hands the question to a
+    /// surface that can show it instead of leaving the agent waiting out its deadline.
+    private func answer(request frame: JSON) {
+        if answersServerRequests, frame["method"].text == "approval",
+           let approval = HermesApproval(params: frame["params"], frameID: frame["id"]) {
+            onApproval?(approval)
+            return
+        }
+        // Nothing advertised (the phone): keep the old empty result for a host that sends one anyway.
+        let reply: JSON
+        if answersServerRequests {
+            reply = .object(["jsonrpc": .string("2.0"), "id": frame["id"],
+                             "error": .object(["code": .number(4404),
+                                               "message": .string("Orbit Watch can't show this request.")])])
+        } else {
+            reply = .object(["jsonrpc": .string("2.0"), "id": frame["id"], "result": .object([:])])
+        }
+        socket?.send(.string(String(decoding: reply.encoded(), as: UTF8.self))) { _ in }
+    }
+
+    /// Approvals still open when we attach: a resume replays them, so a card the watch missed while
+    /// it was closed shows up instead of hanging the turn until it times out.
+    private func surfaceOpenRequests(_ frames: [JSON]) {
+        guard answersServerRequests else { return }
+        for frame in frames where frame["method"].text == "approval" {
+            if let approval = HermesApproval(params: frame["params"], frameID: frame["id"]) { onApproval?(approval) }
         }
     }
 
@@ -153,8 +217,7 @@ final class HermesConversation {
         // JSON-RPC tells requests from responses by `method`; echo the request's id unchanged.
         if frame["method"].text != nil {
             guard frame["id"] != .null else { return }
-            let reply: JSON = .object(["jsonrpc": .string("2.0"), "id": frame["id"], "result": .object([:])])
-            socket?.send(.string(String(decoding: reply.encoded(), as: UTF8.self))) { _ in }
+            answer(request: frame)
             return
         }
         guard let id = frame["id"].int, let continuation = pending.removeValue(forKey: id) else { return }

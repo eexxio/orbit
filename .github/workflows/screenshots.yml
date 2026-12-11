@@ -1,0 +1,151 @@
+name: Screenshots
+
+# Real captures of the watch app: boot a watchOS simulator, point it at a loopback Hermes stub
+# (`orbitUITests/watch_stub.py`) and let `simctl` photograph the screens. Nothing here needs an
+# Apple ID, a model or a network beyond the runner.
+on:
+  workflow_dispatch:
+  push:
+    branches: [watch-app]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: Watch screenshots
+    runs-on: xcode-27
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+
+      - name: Make sure a watchOS runtime is installed
+        run: |
+          set -euo pipefail
+          # A runtime baked into the image can be registered but not extracted (its cryptex never
+          # mounts), which surfaces later as "cannot determine the runtime bundle". Downloading it
+          # here is the only path that has booted reliably, so prefer that over trusting the image.
+          if ! xcrun simctl list runtimes | grep -qi watchos; then
+            xcodebuild -downloadPlatform watchOS
+          fi
+          xcrun simctl runtime list || true
+          xcrun simctl list runtimes | grep -i watchos || true
+
+      - name: Build the watch app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project orbit.xcodeproj \
+            -scheme orbitWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath dd \
+            build CODE_SIGNING_ALLOWED=NO \
+            | tee build.log
+
+      - name: Start the Hermes stub
+        run: |
+          set -euo pipefail
+          nohup python3 orbitUITests/watch_stub.py --port 8765 > stub.log 2>&1 &
+          sleep 2
+          curl -sSf http://127.0.0.1:8765/api/status
+
+      - name: Boot a watch, install and take the pictures
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          watches = [d for runtime, items in devices.items() if "watchOS" in runtime
+                     for d in items if d.get("isAvailable")]
+          # Prefer the 46 mm Series watch: same screen shape as the one this is for.
+          def rank(d):
+              return (("46mm" not in d["name"]), ("Series" not in d["name"]), d["name"])
+          watches.sort(key=rank)
+          print(watches[0]["udid"])')
+          echo "watch simulator: $UDID"
+
+          # The runtime is a cryptex; on a cold runner the mount sometimes comes up empty and the
+          # first boot dies with "Unable to locate launchd_sim". Retry before believing it.
+          booted=0
+          attempt_boot() {
+            xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b
+          }
+          for attempt in 1 2; do
+            if attempt_boot; then booted=1; break; fi
+            echo "boot attempt $attempt failed; replacing the runtime"
+            xcrun simctl shutdown all >/dev/null 2>&1 || true
+            xcrun simctl runtime delete all >/dev/null 2>&1 || true
+            xcodebuild -downloadPlatform watchOS
+            UDID=$(xcrun simctl list devices available -j | python3 -c '
+            import json, sys
+            devices = json.load(sys.stdin)["devices"]
+            watches = [d for runtime, items in devices.items() if "watchOS" in runtime
+                       for d in items if d.get("isAvailable")]
+            def rank(d):
+                return (("46mm" not in d["name"]), ("Series" not in d["name"]), d["name"])
+            watches.sort(key=rank)
+            print(watches[0]["udid"])')
+          done
+          [ "$booted" = 1 ] || { echo "the watch simulator refused to boot" >&2; exit 1; }
+
+          APP=dd/Build/Products/Debug-watchsimulator/orbitWatch.app
+          BUNDLE=app.orbit.chat.t57W5S7S5C8.watchkitapp
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+
+          # Two frames, keeping the second: the first can land mid-transition (a blurred launch or
+          # a sheet still animating in), and a still you cannot read is worse than a slow job.
+          shoot() {
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+            sleep 3
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+          relaunch() {
+            xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1 || true
+            sleep 2
+            env "$@" xcrun simctl launch "$UDID" "$BUNDLE"
+          }
+
+          # 1. A fresh install: nothing configured yet.
+          xcrun simctl launch "$UDID" "$BUNDLE"
+          shoot 01-setup
+
+          # 2. Point it at the stub and reopen: the session list.
+          xcrun simctl spawn "$UDID" defaults write "$BUNDLE" hermes.address "http://127.0.0.1:8765"
+          xcrun simctl spawn "$UDID" defaults write "$BUNDLE" hermes.username "screenshots"
+          relaunch
+          shoot 02-chats
+
+          # 3. A conversation, then the approval card it arrives with.
+          relaunch SIMCTL_CHILD_ORBIT_UI_PREVIEW=chat
+          shoot 03-chat
+          relaunch SIMCTL_CHILD_ORBIT_UI_PREVIEW=approval
+          shoot 04-approval
+
+          ls -lh shots
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-screenshots
+          path: shots
+          retention-days: 14
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-screenshot-logs
+          path: |
+            build.log
+            stub.log
+          retention-days: 3

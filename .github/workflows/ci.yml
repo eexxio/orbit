@@ -34,3 +34,62 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             build CODE_SIGNING_ALLOWED=NO \
             | tee build.log
+
+      - name: Package the simulator app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'orbit.app' -path '*Debug-iphonesimulator*' -print -quit)
+          echo "app: $APP"
+          [ -n "$APP" ] || { echo "no orbit.app built" >&2; exit 1; }
+          mkdir -p out
+          cp -a "$APP" out/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent out/orbit.app out/orbit-sim.zip
+          ls -lh out
+
+      - name: Upload the simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-simulator
+          path: out/orbit-sim.zip
+          retention-days: 3
+
+  build-watch:
+    name: Build (watchOS Simulator)
+    # Same image as the phone build: the watch app shares Shared/ with it, so a change there has to
+    # compile on both platforms before it lands.
+    runs-on: xcode-27
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project orbit.xcodeproj \
+            -scheme orbitWatch \
+            -destination 'generic/platform=watchOS Simulator' \
+            build CODE_SIGNING_ALLOWED=NO \
+            | tee build-watch.log
+
+      - name: Package the watch app
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'orbitWatch.app' -path '*watchsimulator*' -print -quit)
+          echo "app: $APP"
+          [ -n "$APP" ] || { echo "no orbitWatch.app built" >&2; exit 1; }
+          mkdir -p out-watch
+          cp -a "$APP" out-watch/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent out-watch/orbitWatch.app out-watch/orbitWatch-sim.zip
+          ls -lh out-watch
+
+      - name: Upload the watch app
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbit-watch-simulator
+          path: out-watch/orbitWatch-sim.zip
+          retention-days: 3

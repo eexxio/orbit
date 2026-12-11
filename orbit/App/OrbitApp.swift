@@ -5,6 +5,11 @@ import SwiftUI
     @AppStorage(AppearanceKey.accent) private var accent = Accent.mono
     @AppStorage(AppearanceKey.theme) private var theme = Theme.system
 
+    init() {
+        // The paired watch gets the server settings from here; see PhoneWatchLink.
+        PhoneWatchLink.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

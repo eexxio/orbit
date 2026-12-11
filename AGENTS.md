@@ -19,6 +19,11 @@ The only toolchain is Xcode 27.0+. There are no scripts, no Makefile, and no pac
 xcodebuild -project orbit.xcodeproj -scheme orbit \
   -destination 'generic/platform=iOS Simulator' \
   build CODE_SIGNING_ALLOWED=NO
+
+# The same for the watch: changes under Shared/ affect both targets.
+xcodebuild -project orbit.xcodeproj -scheme orbitWatch \
+  -destination 'generic/platform=watchOS Simulator' \
+  build CODE_SIGNING_ALLOWED=NO
 ```
 
 - A change is not done until this build prints `** BUILD SUCCEEDED **` with no new warnings in `orbit/`.
@@ -32,10 +37,15 @@ xcodebuild -project orbit.xcodeproj -scheme orbit \
 |---|---|
 | `orbit/App/` | `OrbitApp` (`@main`). Keep it tiny. |
 | `orbit/Features/<Feature>/` | One folder per screen. Views and view-local types. |
-| `orbit/Hermes/` | Everything that talks to the server: `HermesClient` (REST, sign-in, the shared observable state), `HermesConversation` (one gateway socket per chat), `JSON`, `HermesError`, models. |
-| `orbit/Storage/` | `ConversationCache` (per-server folder in Application Support, excluded from backup) and `Keychain`. |
-| `orbit/Resources/` | Asset catalog. |
-| `Config/Info.plist` | Extra Info.plist keys (local-network ATS exception and usage string). Most keys are generated from build settings. |
+| `orbit/Features/Watch/` | `PhoneWatchLink`: pushes the server settings to the paired watch. |
+| `Shared/Hermes/` | Everything that talks to the server: `HermesClient` (REST, sign-in, the shared observable state), `HermesConversation` (one gateway socket per chat), `JSON`, `HermesError`, models. Compiled into the phone **and** the watch target. |
+| `Shared/Chat/` | `LiveChat`: one open chat's transcript, streaming state and pending approval. Both targets. |
+| `Shared/Storage/` | `ConversationCache` (per-server folder in Application Support, excluded from backup) and `Keychain`. Both targets. |
+| `orbitWatch/App/` | `OrbitWatchApp` (`@main`): sets `HermesClient.answersApprovals` and activates `WatchLink`. |
+| `orbitWatch/Features/<Feature>/` | The watch screens: sessions, chat, approval card, setup. |
+| `orbitWatch/Link/` | `WatchLink`, the watch half of the pairing. |
+| `orbit/Resources/`, `orbitWatch/Resources/` | Asset catalogs (the watch reuses the same icon). |
+| `Config/Info.plist`, `Config/Watch-Info.plist` | Extra Info.plist keys (local-network ATS exception and usage string), one per target. Most keys are generated from build settings. |
 | `orbit.xcodeproj/project.xcproj` | Xcode 27 **JSON** project file. See below. |
 | `docs/` | Architecture notes. |
 
@@ -69,13 +79,21 @@ xcodebuild -project orbit.xcodeproj -scheme orbit \
 
 ## Hermes protocol notes
 
-- The REST endpoints and gateway methods used are listed at the top of `orbit/Hermes/HermesClient.swift`.
+- The REST endpoints and gateway methods used are listed at the top of `Shared/Hermes/HermesClient.swift`.
   Keep that list current when you add calls.
 - Auth modes: an open dashboard (token scraped from `__HERMES_SESSION_TOKEN__` in the page, sent as
   `X-Hermes-Session-Token`), basic username/password (session cookie), plus optional Cloudflare Access headers
   on *every* request, including the WebSocket upgrade.
 - A single 401 triggers one re-sign-in and a retry (`authorizedRaw`). Do not add retry loops.
 - The gateway's first frame must be `gateway.ready`. A heartbeat `gateway.ping` is sent every 15 s.
+- **Approvals.** The host asks the client about a dangerous command with a server→client JSON-RPC
+  request (`method: "approval"`, `params.request_id`, `command`/`path`/`host`, `choices`), and the
+  answer is a response frame on that request's own id: `{"result": {"choice": "once|session|always|deny"}}`.
+  A client only receives those requests after `client.capabilities {server_requests: true}`. The watch
+  advertises it (`HermesClient.answersApprovals`); the phone must not, or its chats would be picked as
+  an approver with no card to show. Every request kind the watch cannot render (clarify, sudo, secret,
+  vault, desktop bridges) is declined with error code `4404`, which hands the question to a surface
+  that can show it. `session.resume` replays anything still open in `open_requests`.
 
 ## Git and pull requests
 

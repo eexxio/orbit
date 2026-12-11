@@ -10,6 +10,9 @@ struct WatchApprovalView: View {
     let approval: HermesApproval
 
     @Environment(\.dismiss) private var dismiss
+    /// The rarer answers stay folded until asked for: `Menu` does not exist on watchOS, and a card
+    /// with five buttons does not fit a wrist anyway.
+    @State private var showMore = false
 
     var body: some View {
         List {
@@ -38,7 +41,7 @@ struct WatchApprovalView: View {
                     Button { answer("once") } label: { Label("Allow once", systemImage: "checkmark") }
                 }
                 Button(role: .destructive) { answer("deny") } label: { Label("Deny", systemImage: "xmark") }
-                Menu {
+                if showMore {
                     if offers("always") {
                         Button { answer("always") } label: { Label("Always allow", systemImage: "checkmark.circle") }
                     }
@@ -46,8 +49,8 @@ struct WatchApprovalView: View {
                         Button { answer("session") } label: { Label("This session", systemImage: "clock") }
                     }
                     Button { dismiss() } label: { Label("Later", systemImage: "clock.arrow.circlepath") }
-                } label: {
-                    Label("More", systemImage: "ellipsis")
+                } else {
+                    Button { showMore = true } label: { Label("More", systemImage: "ellipsis") }
                 }
             } footer: {
                 // Nothing settles the turn until one of the answers above is tapped.

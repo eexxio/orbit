@@ -2,6 +2,9 @@ import SwiftUI
 
 /// First run on the watch: the server address is synced from the iPhone, because typing a password
 /// on a 46 mm screen is a punishment. The fields stay for the case where the phone is away.
+///
+/// Each field carries its own label above it: a placeholder alone is nearly invisible in a watchOS
+/// list row, and an unlabelled row reads as an empty card.
 struct WatchConnectView: View {
     private let client = HermesClient.shared
 
@@ -13,12 +16,12 @@ struct WatchConnectView: View {
     var body: some View {
         List {
             Section {
-                TextField("Server", text: $address)
-                    .font(.system(size: 12))
-                TextField("Username", text: $username)
-                    .font(.system(size: 12))
-                SecureField("Password", text: $password)
-                    .font(.system(size: 12))
+                field("Server", text: $address, placeholder: "hermes.example.com")
+                field("Username", text: $username, placeholder: "you")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Password").font(.system(size: 10)).foregroundStyle(.secondary)
+                    SecureField("password", text: $password).font(.system(size: 12))
+                }
             } header: {
                 Text("Your Hermes server")
             }
@@ -39,12 +42,19 @@ struct WatchConnectView: View {
                 if let error {
                     Text(error).font(.system(size: 11)).foregroundStyle(.orange)
                 } else {
-                    Text("Type it on the phone in orbit → Settings; it lands here on its own.")
+                    Text("Type it once on the phone in orbit → Settings and it lands here.")
                         .font(.system(size: 11))
                 }
             }
         }
         .onAppear(perform: fill)
+    }
+
+    private func field(_ label: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+            TextField(placeholder, text: text).font(.system(size: 12))
+        }
     }
 
     private func fill() {
